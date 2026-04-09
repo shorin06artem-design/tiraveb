@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ТехноПром</title>
+<style>
+:root{
+  --primary:#1976d2;
+  --bg:#eef2f7;
+  --card:#ffffff;
+  --text:#1f2937;
+  --green:#43a047;
+  --orange:#fb8c00;
+  --red:#e53935;
+}
+body{margin:0;font-family:Arial;background:var(--bg);color:var(--text);}
+.header{background:var(--primary);color:#fff;padding:14px;text-align:center;font-size:17px;font-weight:bold;position:sticky;top:0;z-index:10;}
+.container{padding:10px;margin-bottom:70px;} 
+.card{background:var(--card);padding:14px;margin-bottom:12px;border-radius:16px;box-shadow:0 4px 12px rgba(0,0,0,0.08);}
+button{width:100%;padding:12px;margin-top:10px;border:none;border-radius:12px;background:var(--primary);color:#fff;font-size:15px;cursor:pointer;}
+input,select,textarea{width:100%;padding:10px;margin-top:8px;border-radius:12px;border:1px solid #ccc;font-size:14px;}
+.badge{padding:4px 8px;border-radius:6px;color:#fff;font-size:11;}
+.high{background:#e53935;}
+.medium{background:#fb8c00;}
+.low{background:#43a047;}
+.status{padding:4px 8px;border-radius:6px;color:#fff;font-size:12px;font-weight:bold;display:inline-block;margin-top:6px;}
+.working{background:var(--green);}
+.inrepair{background:var(--orange);}
+.broken{background:var(--red);}
+.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;}
+.tab{flex:1;padding:10px;text-align:center;border-radius:10px;background:#d1d5db;font-size:13px;cursor:pointer;white-space:nowrap;}
+.tab.active{background:var(--primary);color:#fff;}
+.title{font-size:16px;font-weight:bold;margin-bottom:6px;}
+.small{font-size:12px;color:#666;}
+img.preview{
+  width:200px;         
+  max-width:100%;      
+  margin-top:8px;
+  border-radius:10px;
+  display:block;
+}
+.nav-bar{
+  position:fixed;
+  bottom:0;
+  left:0;
+  right:0;
+  display:flex;
+  background:#fff;
+  border-top:1px solid #ccc;
+  z-index:10;
+}
+.nav-bar button{
+  flex:1;
+  border-radius:0;
+  font-size:16px;
+  padding:14px;
+  cursor:pointer;
+}
+@media(min-width:768px){
+  .container{max-width:500px;margin:auto;}
+  .nav-bar button{width:auto;}
+}
+</style>
+</head>
+<body>
+
+<div class="header">ТехноПром — система ТОИР</div>
+
+<!-- LOGIN -->
+<div class="container" id="login">
+  <div class="card">
+    <h3>Вход</h3>
+    <input placeholder="Логин" id="loginInput">
+    <input placeholder="Пароль" type="password">
+    <button onclick="login()">Войти</button>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div class="container" id="dashboard" style="display:none">
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('active')">Заявки</div>
+    <div class="tab" onclick="switchTab('history')">История</div>
+  </div>
+
+  <div id="activeList"></div>
+  <div id="historyList" style="display:none"></div>
+
+  <button id="createBtn" onclick="show('create')">+ Новая заявка</button>
+</div>
+
+<!-- CREATE -->
+<div class="container" id="create" style="display:none">
+  <div class="card">
+    <h3>Создать заявку</h3>
+
+    <label>Оборудование</label>
+    <select id="equipment">
+      <option>Станок</option>
+      <option>Конвейер</option>
+      <option>Насос</option>
+    </select>
+
+    <label>Что сломалось</label>
+    <select id="problemSelect" onchange="toggleCustomProblem()">
+      <option>Двигатель</option>
+      <option>Подшипник</option>
+      <option>Электрика</option>
+      <option>Утечка</option>
+      <option value="custom">Другое</option>
+    </select>
+    <input id="customProblem" placeholder="Введите свою неисправность" style="display:none">
+
+    <label>Фото (опционально)</label>
+    <input type="file" accept="image/*" capture="environment" id="photo">
+
+    <label>Срочность</label>
+    <select id="priority">
+      <option value="low">Низкая</option>
+      <option value="medium">Средняя</option>
+      <option value="high">Авария</option>
+    </select>
+
+    <button onclick="createRequest()">Сохранить</button>
+  </div>
+</div>
+
+<!-- EQUIPMENT -->
+<div class="container" id="equipmentContainer" style="display:none">
+  <h3>Оборудование — состояние</h3>
+  <div id="equipmentList"></div>
+</div>
+
+<!-- Навигация -->
+<div class="nav-bar">
+  <button onclick="show('dashboard');switchTab('active')">Заявки</button>
+  <button onclick="showEquipment()">Оборудование</button>
+</div>
+
+<script>
+let currentUser = '';
+let activeRequests = JSON.parse(localStorage.getItem('active')) || [];
+let historyRequests = []; // изначально пусто при первой загрузке
+let equipmentStatus = JSON.parse(localStorage.getItem('equipment')) || {
+  "Станок":"Рабочее",
+  "Конвейер":"Рабочее",
+  "Насос":"Рабочее"
+};
+
+function save(){
+  localStorage.setItem('active', JSON.stringify(activeRequests));
+  localStorage.setItem('history', JSON.stringify(historyRequests));
+  localStorage.setItem('equipment', JSON.stringify(equipmentStatus));
+}
+
+function render(){
+  const active = document.getElementById('activeList');
+  const history = document.getElementById('historyList');
+  active.innerHTML='';
+  history.innerHTML='';
+
+  activeRequests.forEach((r,i)=>{
+    active.innerHTML += `
+      <div class="card">
+        <div class="title">${r.name}</div>
+        <div class="small">Поломка: ${r.problem}</div>
+        <span class="badge ${r.priority}">${r.priority}</span>
+        ${r.photo ? `<img class="preview" src="${r.photo}">` : ''}
+        <button onclick="finish(${i})">Завершить</button>
+      </div>`;
+  });
+
+  historyRequests.forEach(r=>{
+    history.innerHTML += `
+      <div class="card">
+        <div class="title">${r.name}</div>
+        <div class="small">Поломка: ${r.problem}</div>
+        <span class="badge ${r.priority}">${r.priority}</span>
+        ${r.photo ? `<img class="preview" src="${r.photo}">` : ''}
+      </div>`;
+  });
+}
+
+function toggleCustomProblem(){
+  const select = document.getElementById('problemSelect');
+  document.getElementById('customProblem').style.display = select.value==='custom'?'block':'none';
+}
+
+function createRequest(){
+  const name = document.getElementById('equipment').value;
+  const select = document.getElementById('problemSelect').value;
+  const custom = document.getElementById('customProblem').value;
+  const problem = select==='custom'?custom:select;
+  const priority = document.getElementById('priority').value;
+  const file = document.getElementById('photo').files[0];
+
+  if(file){
+    const reader = new FileReader();
+    reader.onload = function(e){
+      activeRequests.push({name, problem, priority, photo:e.target.result, assignedTo:currentUser});
+      save(); render(); show('dashboard');
+    }
+    reader.readAsDataURL(file);
+  } else {
+    activeRequests.push({name, problem, priority, assignedTo:currentUser});
+    save(); render(); show('dashboard');
+  }
+}
+
+function finish(i){
+  historyRequests.push({...activeRequests[i], completedBy:currentUser});
+  activeRequests.splice(i,1);
+  save(); render();
+}
+
+function switchTab(tab){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  const activeList = document.getElementById('activeList');
+  const historyList = document.getElementById('historyList');
+  const createBtn = document.getElementById('createBtn');
+  if(tab==='active'){
+    document.querySelectorAll('.tab')[0].classList.add('active');
+    activeList.style.display='block'; historyList.style.display='none';
+    createBtn.style.display='block';
+  } else {
+    document.querySelectorAll('.tab')[1].classList.add('active');
+    activeList.style.display='none'; historyList.style.display='block';
+    createBtn.style.display='none';
+  }
+}
+
+function show(id){
+  document.querySelectorAll('.container').forEach(el=>el.style.display='none');
+  document.getElementById(id).style.display='block';
+}
+
+function login(){
+  const loginInput = document.getElementById('loginInput').value;
+  if(loginInput.trim()===''){alert('Введите логин'); return;}
+  currentUser = loginInput;
+  show('dashboard'); render();
+}
+
+function showEquipment(){
+  show('equipmentContainer');
+  const container = document.getElementById('equipmentList');
+  container.innerHTML = '';
+  for(const eq in equipmentStatus){
+    let statusClass = '';
+    if(equipmentStatus[eq]==='Рабочее') statusClass='working';
+    else if(equipmentStatus[eq]==='В ремонте') statusClass='inrepair';
+    else if(equipmentStatus[eq]==='Неисправно') statusClass='broken';
+    container.innerHTML += `
+      <div class="card">
+        <div class="title">${eq}</div>
+        <span class="status ${statusClass}">${equipmentStatus[eq]}</span>
+        <select onchange="changeStatus('${eq}',this.value)">
+          <option ${equipmentStatus[eq]==='Рабочее'?'selected':''}>Рабочее</option>
+          <option ${equipmentStatus[eq]==='В ремонте'?'selected':''}>В ремонте</option>
+          <option ${equipmentStatus[eq]==='Неисправно'?'selected':''}>Неисправно</option>
+        </select>
+      </div>`;
+  }
+}
+
+function changeStatus(equipment,value){
+  equipmentStatus[equipment] = value;
+  save();
+  showEquipment();
+}
+
+render();
+</script>
+
+</body>
+</html>
